@@ -31,15 +31,14 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
     // Used for helpful math operations like `mulDiv`
     using FixedPointMathLib for uint256;
 
-    mapping(PoolId poolId => mapping(int24 tickToSellAt => mapping(bool zeroForOne => uint256 inputAmount)))
-        public pendingOrders;
+    mapping(PoolId poolId => mapping(int24 tickToSellAt => mapping(bool zeroForOne => uint256 inputAmount))) public
+        pendingOrders;
     // So we can now do things like pendingOrders[poolKey.toId()][tickToSellAt][zeroForOne] = inputTokensAmount
 
     mapping(uint256 orderId => uint256 claimsSupply) public claimTokensSupply;
     // to keep track of the total supply of these claim tokens we have given out and keed orderID as uint256
 
-    mapping(uint256 orderId => uint256 outputClaimable)
-        public claimableOutputTokens;
+    mapping(uint256 orderId => uint256 outputClaimable) public claimableOutputTokens;
 
     // TakeProfitsHook.sol
     mapping(PoolId poolId => int24 lastTick) public lastTicks;
@@ -50,54 +49,38 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
     error NotEnoughToClaim();
 
     // Constructor
-    constructor(
-        IPoolManager _manager,
-        string memory _uri
-    ) BaseHook(_manager) ERC1155(_uri) {}
+    constructor(IPoolManager _manager, string memory _uri) BaseHook(_manager) ERC1155(_uri) {}
 
     // BaseHook Functions
-    function getHookPermissions()
-        public
-        pure
-        override
-        returns (Hooks.Permissions memory)
-    {
-        return
-            Hooks.Permissions({
-                beforeInitialize: false,
-                afterInitialize: true,
-                beforeAddLiquidity: false,
-                afterAddLiquidity: false,
-                beforeRemoveLiquidity: false,
-                afterRemoveLiquidity: false,
-                beforeSwap: false,
-                afterSwap: true,
-                beforeDonate: false,
-                afterDonate: false,
-                beforeSwapReturnDelta: false,
-                afterSwapReturnDelta: false,
-                afterAddLiquidityReturnDelta: false,
-                afterRemoveLiquidityReturnDelta: false
-            });
+    function getHookPermissions() public pure override returns (Hooks.Permissions memory) {
+        return Hooks.Permissions({
+            beforeInitialize: false,
+            afterInitialize: true,
+            beforeAddLiquidity: false,
+            afterAddLiquidity: false,
+            beforeRemoveLiquidity: false,
+            afterRemoveLiquidity: false,
+            beforeSwap: false,
+            afterSwap: true,
+            beforeDonate: false,
+            afterDonate: false,
+            beforeSwapReturnDelta: false,
+            afterSwapReturnDelta: false,
+            afterAddLiquidityReturnDelta: false,
+            afterRemoveLiquidityReturnDelta: false
+        });
     }
 
-    function _afterInitialize(
-        address,
-        PoolKey calldata key,
-        uint160,
-        int24 tick
-    ) internal override returns (bytes4) {
+    function _afterInitialize(address, PoolKey calldata key, uint160, int24 tick) internal override returns (bytes4) {
         lastTicks[key.toId()] = tick;
         return this.afterInitialize.selector;
     }
 
-    function _afterSwap(
-        address sender,
-        PoolKey calldata key,
-        SwapParams calldata params,
-        BalanceDelta,
-        bytes calldata
-    ) internal override returns (bytes4, int128) {
+    function _afterSwap(address sender, PoolKey calldata key, SwapParams calldata params, BalanceDelta, bytes calldata)
+        internal
+        override
+        returns (bytes4, int128)
+    {
         // `sender` is the address which initiated the swap
         // if `sender` is the hook, we don't want to go down the `afterSwap`
         // rabbit hole again
@@ -119,10 +102,7 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
             // after executing an order
             // if no order was executed, `tickAfterExecutingOrder` will be
             // the same as current tick, and `tryMore` will be false
-            (tryMore, currentTick) = tryExecutingOrders(
-                key,
-                !params.zeroForOne
-            );
+            (tryMore, currentTick) = tryExecutingOrders(key, !params.zeroForOne);
         }
 
         // New last known tick for this pool is the tick value
@@ -131,10 +111,7 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
         return (this.afterSwap.selector, 0);
     }
 
-    function getLowerUsableTick(
-        int24 tick,
-        int24 tickSpacing
-    ) private pure returns (int24) {
+    function getLowerUsableTick(int24 tick, int24 tickSpacing) private pure returns (int24) {
         // E.g. tickSpacing = 60, tick = -100
         // closest usable tick rounded-down will be -120
 
@@ -150,12 +127,10 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
         return intervals * tickSpacing;
     }
 
-    function placeOrder(
-        PoolKey calldata key,
-        int24 tickToSellAt,
-        bool zeroForOne,
-        uint256 inputAmount
-    ) external returns (int24) {
+    function placeOrder(PoolKey calldata key, int24 tickToSellAt, bool zeroForOne, uint256 inputAmount)
+        external
+        returns (int24)
+    {
         // Get lower actually usable tick given `tickToSellAt`
         int24 tick = getLowerUsableTick(tickToSellAt, key.tickSpacing);
         // Create a pending order
@@ -168,21 +143,14 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
 
         // Depending on direction of swap, we select the proper input token
         // and request a transfer of those tokens to the hook contract
-        address sellToken = zeroForOne
-            ? Currency.unwrap(key.currency0)
-            : Currency.unwrap(key.currency1);
+        address sellToken = zeroForOne ? Currency.unwrap(key.currency0) : Currency.unwrap(key.currency1);
         IERC20(sellToken).transferFrom(msg.sender, address(this), inputAmount);
 
         // Return the tick at which the order was actually placed
         return tick;
     }
 
-    function cancelOrder(
-        PoolKey calldata key,
-        int24 tickToSellAt,
-        bool zeroForOne,
-        uint256 amountToCancel
-    ) external {
+    function cancelOrder(PoolKey calldata key, int24 tickToSellAt, bool zeroForOne, uint256 amountToCancel) external {
         // Get lower actually usable tick for their order
         int24 tick = getLowerUsableTick(tickToSellAt, key.tickSpacing);
         uint256 orderId = getOrderId(key, tick, zeroForOne);
@@ -202,12 +170,9 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
         token.transfer(msg.sender, amountToCancel);
     }
 
-    function redeem(
-        PoolKey calldata key,
-        int24 tickToSellAt,
-        bool zeroForOne,
-        uint256 inputAmountToClaimFor
-    ) external {
+    function redeem(PoolKey calldata key, int24 tickToSellAt, bool zeroForOne, uint256 inputAmountToClaimFor)
+        external
+    {
         // Get lower actually usable tick for their order
         int24 tick = getLowerUsableTick(tickToSellAt, key.tickSpacing);
         uint256 orderId = getOrderId(key, tick, zeroForOne);
@@ -224,10 +189,7 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
         uint256 totalInputAmountForPosition = claimTokensSupply[orderId];
 
         // outputAmount = (inputAmountToClaimFor * totalClaimableForPosition) / (totalInputAmountForPosition)
-        uint256 outputAmount = inputAmountToClaimFor.mulDivDown(
-            totalClaimableForPosition,
-            totalInputAmountForPosition
-        );
+        uint256 outputAmount = inputAmountToClaimFor.mulDivDown(totalClaimableForPosition, totalInputAmountForPosition);
 
         // Reduce claimable output tokens amount
         // Reduce claim token total supply for position
@@ -241,10 +203,7 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
         token.transfer(msg.sender, outputAmount);
     }
 
-    function swapAndSettleBalances(
-        PoolKey calldata key,
-        SwapParams memory params
-    ) internal returns (BalanceDelta) {
+    function swapAndSettleBalances(PoolKey calldata key, SwapParams memory params) internal returns (BalanceDelta) {
         // Conduct the swap inside the Pool Manager
         BalanceDelta delta = poolManager.swap(key, params, "");
 
@@ -287,12 +246,7 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
         poolManager.take(currency, address(this), amount);
     }
 
-    function executeOrder(
-        PoolKey calldata key,
-        int24 tick,
-        bool zeroForOne,
-        uint256 inputAmount
-    ) internal {
+    function executeOrder(PoolKey calldata key, int24 tick, bool zeroForOne, uint256 inputAmount) internal {
         // Do the actual swap and settle all balances
         BalanceDelta delta = swapAndSettleBalances(
             key,
@@ -301,36 +255,28 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
                 // We provide a negative value here to signify an "exact input for output" swap
                 amountSpecified: -int256(inputAmount),
                 // No slippage limits (maximum slippage possible)
-                sqrtPriceLimitX96: zeroForOne
-                    ? TickMath.MIN_SQRT_PRICE + 1
-                    : TickMath.MAX_SQRT_PRICE - 1
+                sqrtPriceLimitX96: zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
             })
         );
 
         // `inputAmount` has been deducted from this position
         pendingOrders[key.toId()][tick][zeroForOne] -= inputAmount;
         uint256 orderId = getOrderId(key, tick, zeroForOne);
-        uint256 outputAmount = zeroForOne
-            ? uint256(int256(delta.amount1()))
-            : uint256(int256(delta.amount0()));
+        uint256 outputAmount = zeroForOne ? uint256(int256(delta.amount1())) : uint256(int256(delta.amount0()));
 
         // `outputAmount` worth of tokens now can be claimed/redeemed by position holders
         claimableOutputTokens[orderId] += outputAmount;
     }
 
-    function getOrderId(
-        PoolKey calldata key,
-        int24 tick,
-        bool zeroForOne
-    ) public pure returns (uint256) {
+    function getOrderId(PoolKey calldata key, int24 tick, bool zeroForOne) public pure returns (uint256) {
         return uint256(keccak256(abi.encode(key.toId(), tick, zeroForOne)));
     }
 
-    function tryExecutingOrders(
-        PoolKey calldata key,
-        bool executeZeroForOne
-    ) internal returns (bool tryMore, int24 newTick) {
-        (, int24 currentTick, , ) = poolManager.getSlot0(key.toId());
+    function tryExecutingOrders(PoolKey calldata key, bool executeZeroForOne)
+        internal
+        returns (bool tryMore, int24 newTick)
+    {
+        (, int24 currentTick,,) = poolManager.getSlot0(key.toId());
         int24 lastTick = lastTicks[key.toId()];
 
         // Given `currentTick` and `lastTick`, 2 cases are possible:
@@ -341,8 +287,6 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
         // If tick increases => Token 0 price has increased
         // => We should check if we have orders looking to sell Token 0
         // i.e. orders with zeroForOne = true
-
-
 
         // If tick decreases => Token 1 price has increased
         // => We should check if we have orders looking to sell Token 1
@@ -356,14 +300,8 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
         if (currentTick > lastTick) {
             // Loop over all ticks from `lastTick` to `currentTick`
             // and execute orders that are looking to sell Token 0
-            for (
-                int24 tick = lastTick;
-                tick < currentTick;
-                tick += key.tickSpacing
-            ) {
-                uint256 inputAmount = pendingOrders[key.toId()][tick][
-                    executeZeroForOne
-                ];
+            for (int24 tick = lastTick; tick < currentTick; tick += key.tickSpacing) {
+                uint256 inputAmount = pendingOrders[key.toId()][tick][executeZeroForOne];
                 if (inputAmount > 0) {
                     // An order with these parameters can be placed by one or more users
                     // We execute the full order as a single swap
@@ -384,14 +322,8 @@ contract TakeProfitsHook is BaseHook, ERC1155 {
         // at ticks `currentTick` to `lastTick`
         // i.e. check if we have any orders to buy ETH at the new price that ETH is at now because of the decrease
         else {
-            for (
-                int24 tick = lastTick;
-                tick > currentTick;
-                tick -= key.tickSpacing
-            ) {
-                uint256 inputAmount = pendingOrders[key.toId()][tick][
-                    executeZeroForOne
-                ];
+            for (int24 tick = lastTick; tick > currentTick; tick -= key.tickSpacing) {
+                uint256 inputAmount = pendingOrders[key.toId()][tick][executeZeroForOne];
                 if (inputAmount > 0) {
                     executeOrder(key, tick, executeZeroForOne, inputAmount);
                     return (true, currentTick);
